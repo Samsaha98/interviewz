@@ -1,0 +1,132 @@
+import Editor from "@monaco-editor/react";
+import { useEffect, useRef } from "react";
+import { Loader2Icon, PlayIcon } from "lucide-react";
+import { LANGUAGE_CONFIG } from "../data/problems";
+import useIsMobile from "../hooks/useIsMobile";
+
+// Replace only the changed middle part of the text, so the local cursor and
+// selection stay put when the code is updated from outside (e.g. the other person typing).
+function applyMinimalEdit(editor, next) {
+  const model = editor.getModel();
+  if (!model) return;
+  const prev = model.getValue();
+  if (prev === next) return;
+
+  let start = 0;
+  const maxStart = Math.min(prev.length, next.length);
+  while (start < maxStart && prev[start] === next[start]) start++;
+
+  let endPrev = prev.length;
+  let endNext = next.length;
+  while (endPrev > start && endNext > start && prev[endPrev - 1] === next[endNext - 1]) {
+    endPrev--;
+    endNext--;
+  }
+
+  const from = model.getPositionAt(start);
+  const to = model.getPositionAt(endPrev);
+  editor.executeEdits("external", [
+    {
+      range: { startLineNumber: from.lineNumber, startColumn: from.column, endLineNumber: to.lineNumber, endColumn: to.column },
+      text: next.slice(start, endNext),
+    },
+  ]);
+}
+
+function CodeEditorPanel({
+  selectedLanguage,
+  code,
+  isRunning,
+  onLanguageChange,
+  onCodeChange,
+  onRunCode,
+  statusSlot = null,
+}) {
+  const isMobile = useIsMobile();
+  const editorRef = useRef(null);
+  const applyingExternal = useRef(false);
+  const latestCode = useRef(code);
+  latestCode.current = code;
+
+  // The editor is uncontrolled; external changes to `code` are pushed in as edits
+  useEffect(() => {
+    const editor = editorRef.current;
+    if (!editor || editor.getValue() === code) return;
+    applyingExternal.current = true;
+    try {
+      applyMinimalEdit(editor, code ?? "");
+    } finally {
+      applyingExternal.current = false;
+    }
+  }, [code]);
+
+  return (
+    <div className="flex h-full flex-col bg-[#1e1e1e]">
+      <div className="flex items-center justify-between gap-2 border-b border-base-300 bg-base-100 px-3 py-2">
+        <div className="flex items-center gap-2">
+          <img
+            src={LANGUAGE_CONFIG[selectedLanguage].icon}
+            alt=""
+            className="size-4"
+          />
+          <select
+            className="select select-xs w-auto border-base-300 bg-base-200 text-sm"
+            value={selectedLanguage}
+            onChange={onLanguageChange}
+            aria-label="Language"
+          >
+            {Object.entries(LANGUAGE_CONFIG).map(([key, lang]) => (
+              <option key={key} value={key}>
+                {lang.name}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <button
+          className="btn btn-primary btn-sm min-w-24 font-medium"
+          disabled={isRunning}
+          onClick={onRunCode}
+        >
+          {isRunning ? <Loader2Icon className="size-4 animate-spin" /> : <PlayIcon className="size-3.5" />}
+          {isRunning ? "Running" : "Run"}
+        </button>
+      </div>
+
+      {statusSlot}
+
+      <div className="min-h-0 flex-1">
+        <Editor
+          height="100%"
+          language={LANGUAGE_CONFIG[selectedLanguage].monacoLang}
+          defaultValue={code}
+          onMount={(editor) => {
+            editorRef.current = editor;
+            // the code may have changed while Monaco was loading
+            if (editor.getValue() !== latestCode.current) editor.setValue(latestCode.current ?? "");
+          }}
+          onChange={(value) => {
+            if (!applyingExternal.current) onCodeChange(value ?? "");
+          }}
+          theme="vs-dark"
+          loading={<Loader2Icon className="size-5 animate-spin text-white/50" />}
+          options={{
+            fontSize: isMobile ? 13 : 14,
+            fontFamily: "'JetBrains Mono', ui-monospace, Menlo, monospace",
+            fontLigatures: true,
+            lineNumbers: "on",
+            lineNumbersMinChars: isMobile ? 2 : 3,
+            scrollBeyondLastLine: false,
+            automaticLayout: true,
+            minimap: { enabled: false },
+            padding: { top: 12 },
+            tabSize: 2,
+            wordWrap: isMobile ? "on" : "off",
+            renderLineHighlight: "line",
+          }}
+        />
+      </div>
+    </div>
+  );
+}
+export default CodeEditorPanel;

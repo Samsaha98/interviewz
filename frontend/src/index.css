@@ -1,0 +1,125 @@
+@import "tailwindcss";
+@plugin "daisyui" {
+  themes: false;
+}
+
+/* InterviewZ theme: neutral graphite surfaces, one blue accent */
+@plugin "daisyui/theme" {
+  name: "interviewz";
+  default: true;
+  prefersdark: true;
+  color-scheme: dark;
+
+  --color-base-100: #12151b;
+  --color-base-200: #0b0d11;
+  --color-base-300: #232833;
+  --color-base-content: #e4e7ec;
+
+  --color-primary: #3d7cf5;
+  --color-primary-content: #ffffff;
+  --color-secondary: #8b93a3;
+  --color-secondary-content: #0b0d11;
+  --color-accent: #3d7cf5;
+  --color-accent-content: #ffffff;
+  --color-neutral: #1a1e26;
+  --color-neutral-content: #c9ced8;
+
+  --color-info: #3d7cf5;
+  --color-info-content: #ffffff;
+  --color-success: #2fb36d;
+  --color-success-content: #04140b;
+  --color-warning: #e0a32e;
+  --color-warning-content: #1c1303;
+  --color-error: #e5534b;
+  --color-error-content: #ffffff;
+
+  --radius-selector: 0.375rem;
+  --radius-field: 0.375rem;
+  --radius-box: 0.625rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 0;
+  --noise: 0;
+}
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    @apply bg-base-200 text-base-content font-sans antialiased;
+    font-feature-settings: "cv11", "ss01";
+  }
+
+  /* Add cursor pointer to buttons by default - this is coming from tailwind docs */
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+
+  ::selection {
+    background: color-mix(in oklab, var(--color-primary) 35%, transparent);
+  }
+}
+
+@layer components {
+  /* Flat bordered surface used for cards and panels */
+  .surface {
+    @apply bg-base-100 border border-base-300 rounded-box;
+  }
+
+  .section-title {
+    @apply text-sm font-semibold text-base-content;
+  }
+
+  .muted {
+    @apply text-base-content/60;
+  }
+
+  .eyebrow {
+    @apply font-mono text-xs uppercase tracking-wider text-base-content/50;
+  }
+
+  /* Difficulty pill: small text, tinted background */
+  .pill {
+    @apply inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium leading-5 whitespace-nowrap;
+  }
+  .pill-easy {
+    @apply bg-success/12 text-success;
+  }
+  .pill-medium {
+    @apply bg-warning/12 text-warning;
+  }
+  .pill-hard {
+    @apply bg-error/12 text-error;
+  }
+  .pill-neutral {
+    @apply bg-base-300 text-base-content/70;
+  }
+}
+
+/* Thin, unobtrusive scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #2c323e transparent;
+}
+
+/* Use dynamic viewport height on mobile so browser chrome doesn't cut off the layout */
+.h-app {
+  height: 100vh;
+  height: 100dvh;
+}
+
+/* Stream video controls wrap nicely on narrow screens */
+.str-video__call-controls {
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+}
