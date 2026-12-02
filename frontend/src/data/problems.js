@@ -1,4 +1,7 @@
-export const PROBLEMS = {
+import { buildProblem } from "./buildProblem";
+import { PROBLEM_SPECS } from "./problemBank";
+
+const HANDWRITTEN = {
   "two-sum": {
     id: "two-sum",
     title: "Two Sum",
@@ -340,6 +343,14 @@ print(maxArea([1,1]))  # Expected: 1`,
     },
   },
 };
+
+// 5 hand-written problems + the generated bank, ordered Easy → Medium → Hard
+const ORDER = { Easy: 0, Medium: 1, Hard: 2 };
+export const PROBLEMS = Object.fromEntries(
+  [...Object.values(HANDWRITTEN), ...PROBLEM_SPECS.map(buildProblem)]
+    .sort((a, b) => ORDER[a.difficulty] - ORDER[b.difficulty])
+    .map((p) => [p.id, p])
+);
 
 export const LANGUAGE_CONFIG = {
   javascript: {

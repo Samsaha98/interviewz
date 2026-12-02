@@ -1,13 +1,10 @@
 import { Loader2Icon, XIcon } from "lucide-react";
 import { useEffect } from "react";
-import { PROBLEMS } from "../data/problems";
-import { getDifficultyPillClass } from "../lib/utils";
+import ProblemPicker from "./ProblemPicker";
 
 const CANDIDATE_OPTIONS = [1, 2, 3, 4, 6, 8, 10];
 
 function CreateSessionModal({ isOpen, onClose, roomConfig, setRoomConfig, onCreateRoom, isCreating }) {
-  const problems = Object.values(PROBLEMS);
-
   useEffect(() => {
     if (!isOpen) return;
     const onKey = (e) => e.key === "Escape" && onClose();
@@ -28,30 +25,12 @@ function CreateSessionModal({ isOpen, onClose, roomConfig, setRoomConfig, onCrea
         </div>
 
         <div className="px-5 py-4">
-          <p className="mb-3 text-sm muted">Choose the problem for this interview.</p>
-          <div className="max-h-[34vh] space-y-1.5 overflow-y-auto">
-            {problems.map((p) => {
-              const selected = roomConfig.problem === p.title;
-              return (
-                <button
-                  key={p.id}
-                  type="button"
-                  onClick={() => setRoomConfig((c) => ({ ...c, problem: p.title, difficulty: p.difficulty }))}
-                  className={`flex w-full items-center justify-between gap-3 rounded-md border px-3 py-2.5 text-left transition-colors ${
-                    selected
-                      ? "border-primary bg-primary/10"
-                      : "border-base-300 hover:border-base-content/20 hover:bg-base-200"
-                  }`}
-                >
-                  <span className="min-w-0">
-                    <span className="block truncate text-sm font-medium">{p.title}</span>
-                    <span className="block truncate text-xs muted">{p.category}</span>
-                  </span>
-                  <span className={`pill ${getDifficultyPillClass(p.difficulty)}`}>{p.difficulty}</span>
-                </button>
-              );
-            })}
-          </div>
+          <p className="mb-3 text-sm muted">Choose the first problem. You can switch problems any time during the session.</p>
+          <ProblemPicker
+            selected={roomConfig.problem}
+            onSelect={(p) => setRoomConfig((c) => ({ ...c, problem: p.title, difficulty: p.difficulty }))}
+            listClassName="max-h-[28vh]"
+          />
         </div>
 
         <div className="space-y-4 border-t border-base-300 px-5 py-4">

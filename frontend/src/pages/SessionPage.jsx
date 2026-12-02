@@ -4,6 +4,7 @@ import { useNavigate, useParams } from "react-router";
 import { Panel, PanelGroup, PanelResizeHandle } from "react-resizable-panels";
 import {
   AlertTriangleIcon,
+  ArrowLeftRightIcon,
   CheckIcon,
   LinkIcon,
   Loader2Icon,
@@ -30,6 +31,7 @@ import OutputPanel from "../components/OutputPanel";
 import MobileTabs from "../components/MobileTabs";
 import VideoCallUI from "../components/VideoCallUI";
 import { ProblemDetails } from "../components/ProblemDescription";
+import ChangeProblemModal from "../components/ChangeProblemModal";
 
 const EVT_ROOM = "interviewz_room"; // interviewer -> everyone: settings changed / session ended
 const PASTE_FLAG_MIN_CHARS = 40;
@@ -46,6 +48,7 @@ function SessionPage() {
   const [isRunning, setIsRunning] = useState(false);
   const [mobileTab, setMobileTab] = useState("call");
   const [copied, setCopied] = useState(false);
+  const [showChangeProblem, setShowChangeProblem] = useState(false);
 
   const { data: sessionData, isLoading: loadingSession, isError, refetch } = useSessionById(id);
   const joinSessionMutation = useJoinSession();
@@ -162,6 +165,28 @@ function SessionPage() {
     setCode(problemData.starterCode?.[languageRef.current] || "");
   }, [problemData]);
 
+  // the interviewer switched problems: everyone starts over on the new starter code
+  const problemId = problemData?.id;
+  const prevProblemId = useRef(null);
+  useEffect(() => {
+    if (!problemId) return;
+    const prev = prevProblemId.current;
+    prevProblemId.current = problemId;
+    if (!prev || prev === problemId) return;
+
+    const starter = problemData.starterCode?.[languageRef.current] || "";
+    codeInitialized.current = true;
+    setCode(starter);
+    setOutput(null);
+    setOutputBy(null);
+    setPeers((p) => Object.fromEntries(Object.entries(p).map(([k, v]) => [k, { ...v, code: starter, output: null, outputBy: null }])));
+    // one copy of the new code goes out: the interviewer's in shared mode, each candidate's own in private mode
+    if (codeSync ? isHost : !isHost) broadcastNow({ code: starter, language: languageRef.current });
+    if (!isHost) toast(`New problem: ${problemData.title}`, { icon: "📝" });
+    // only react to the problem itself changing
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [problemId]);
+
   // live room events from the interviewer
   useEffect(() => {
     if (!channel || !hostId) return;
@@ -172,6 +197,8 @@ function SessionPage() {
         toast(event.codeSync ? "Code sync is on: everyone shares one editor" : "Code sync is off: your editor is now private", {
           icon: "⇄",
         });
+        refetch();
+      } else if (event.action === "problem") {
         refetch();
       } else if (event.action === "ended") {
         toast("The interviewer ended the session");
@@ -266,6 +293,20 @@ function SessionPage() {
     );
   };
 
+  const handleChangeProblem = (problem) => {
+    settingsMutation.mutate(
+      { id, problem: problem.title, difficulty: problem.difficulty.toLowerCase() },
+      {
+        onSuccess: () => {
+          setShowChangeProblem(false);
+          sendRoomEvent({ action: "problem", problem: problem.title });
+          refetch();
+          toast.success(`Switched to ${problem.title}`);
+        },
+      }
+    );
+  };
+
   const handleEndSession = () => {
     if (confirm("End this session for everyone? This can't be undone.")) {
       endSessionMutation.mutate(id, {
@@ -333,7 +374,32 @@ function SessionPage() {
         </p>
       </div>
 
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        {isHost && isActive && (
+          <>
+            <label
+              className="flex h-8 cursor-pointer items-center gap-2 rounded-field border border-base-300 px-3 text-sm"
+              title="On: everyone shares one editor. Off: each candidate codes privately and only you can see it."
+            >
+              <span className="font-medium">Code sync</span>
+              <input
+                type="checkbox"
+                className="toggle toggle-primary toggle-sm"
+                checked={codeSync}
+                disabled={!channel || settingsMutation.isPending}
+                onChange={(e) => handleToggleSync(e.target.checked)}
+              />
+            </label>
+            <button
+              className="btn btn-sm btn-ghost border-base-300 font-medium"
+              onClick={() => setShowChangeProblem(true)}
+              disabled={!channel}
+            >
+              <ArrowLeftRightIcon className="size-3.5" />
+              Change problem
+            </button>
+          </>
+        )}
         <button className="btn btn-sm btn-ghost border-base-300 font-medium" onClick={handleCopyLink}>
           {copied ? <CheckIcon className="size-3.5 text-success" /> : <LinkIcon className="size-3.5" />}
           {copied ? "Copied" : "Invite link"}
@@ -410,18 +476,6 @@ function SessionPage() {
         <span className={`size-1.5 shrink-0 rounded-full ${syncStatus.dot}`} />
         <span className={`truncate ${syncStatus.strong ? "text-base-content/80" : "muted"}`}>{syncStatus.text}</span>
       </span>
-      {isHost && isActive && (
-        <label className="flex shrink-0 cursor-pointer items-center gap-2">
-          <span className="muted">Code sync</span>
-          <input
-            type="checkbox"
-            className="toggle toggle-primary toggle-xs"
-            checked={codeSync}
-            disabled={!channel || settingsMutation.isPending}
-            onChange={(e) => handleToggleSync(e.target.checked)}
-          />
-        </label>
-      )}
       {isCandidate && flagCount > 0 && (
         <span className="flex shrink-0 items-center gap-1 text-warning" title="Reported to the interviewer">
           <AlertTriangleIcon className="size-3.5" />
@@ -528,6 +582,16 @@ function SessionPage() {
       </div>
     ) : null;
 
+  const changeProblemModal = showChangeProblem ? (
+    <ChangeProblemModal
+      isOpen
+      onClose={() => setShowChangeProblem(false)}
+      currentProblem={session?.problem}
+      onConfirm={handleChangeProblem}
+      isSaving={settingsMutation.isPending}
+    />
+  ) : null;
+
   /* ---------- layouts ---------- */
 
   if (isMobile) {
@@ -553,6 +617,7 @@ function SessionPage() {
           <div className={`absolute inset-0 ${mobileTab === "output" ? "" : "hidden"}`}>{outputPanel}</div>
           {screenGate}
         </div>
+        {changeProblemModal}
       </div>
     );
   }
@@ -592,6 +657,7 @@ function SessionPage() {
         </PanelGroup>
         {screenGate}
       </div>
+      {changeProblemModal}
     </div>
   );
 }

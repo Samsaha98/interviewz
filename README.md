@@ -18,6 +18,7 @@
 - ⚙️ Secure Code Execution in Isolated Environment
 - 🎯 Auto Feedback — Success / Fail based on test cases
 - 🎉 Confetti on Success + Notifications on Fail
+- 📚 51 problems (Easy / Medium / Hard) in JavaScript, Python and Java; the interviewer can switch problems mid-session
 - 🧩 Practice Problems Page (solo coding mode)
 - 🔒 Seat limit per room (set when the room is created)
 - 🧠 Background Jobs with Inngest (async tasks)

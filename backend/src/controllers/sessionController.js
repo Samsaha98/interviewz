@@ -230,10 +230,13 @@ export async function joinSession(req, res) {
   }
 }
 
-// Interviewer-only settings (currently: turn the shared editor on or off)
+// Interviewer-only settings, any time during the session:
+//   { codeSync: boolean }                        turn the shared editor on or off
+//   { problem: string, difficulty: string }      switch to another problem
 export async function updateSessionSettings(req, res) {
   try {
     const { id } = req.params;
+    const { codeSync, problem, difficulty } = req.body;
     const session = await Session.findById(id);
     if (!session) return res.status(404).json({ message: "Session not found" });
     if (!isHostOf(session, req.user._id)) {
@@ -242,13 +245,33 @@ export async function updateSessionSettings(req, res) {
     if (session.status !== "active") {
       return res.status(400).json({ message: "Session has ended" });
     }
-    if (typeof req.body.codeSync !== "boolean") {
+
+    const hasSync = codeSync !== undefined;
+    const hasProblem = problem !== undefined || difficulty !== undefined;
+    if (!hasSync && !hasProblem) return res.status(400).json({ message: "Nothing to update" });
+    if (hasSync && typeof codeSync !== "boolean") {
       return res.status(400).json({ message: "codeSync must be true or false" });
     }
+    if (hasProblem) {
+      if (typeof problem !== "string" || !problem.trim() || problem.length > 120) {
+        return res.status(400).json({ message: "Invalid problem" });
+      }
+      if (!["easy", "medium", "hard"].includes(String(difficulty).toLowerCase())) {
+        return res.status(400).json({ message: "Invalid difficulty" });
+      }
+    }
 
-    session.codeSync = req.body.codeSync;
+    if (hasSync) session.codeSync = codeSync;
+    if (hasProblem) {
+      session.problem = problem.trim();
+      session.difficulty = String(difficulty).toLowerCase();
+    }
     await session.save();
-    return res.status(200).json({ codeSync: session.codeSync });
+    return res.status(200).json({
+      codeSync: session.codeSync,
+      problem: session.problem,
+      difficulty: session.difficulty,
+    });
   } catch (error) {
     console.error("Error in updateSessionSettings controller:", error);
     return res.status(500).json({ message: "Unable to update settings" });
