@@ -10,7 +10,9 @@
 - 🔐 Authentication via Clerk
 - 🎥 Video interview rooms: one interviewer (whoever creates the room) and 1–10 candidates
 - 🖥️ Mandatory full-screen sharing for candidates; the interviewer sees every candidate's screen
-- 🚩 Proctoring alerts: tab switches, leaving the window, stopped screen share and large pastes are flagged live and logged
+- 🚩 Proctoring: candidates work in full screen; tab/window switches, leaving full screen, stopped screen share and outside pastes warn the candidate and alert the interviewer live
+- 🤖 Integrity check: typed-vs-pasted telemetry, code similarity between candidates, and an AI-authorship check (Claude, when `ANTHROPIC_API_KEY` is set; heuristics otherwise)
+- 🛑 Ending the call as interviewer ends the session; sessions whose interviewer leaves are closed automatically
 - ⇄ Code sync toggle: one shared editor, or private editors the interviewer can watch per candidate
 - 🧭 Dashboard with Live Stats
 - 🔊 Mic & Camera Toggle
@@ -18,7 +20,7 @@
 - ⚙️ Secure Code Execution in Isolated Environment
 - 🎯 Auto Feedback — Success / Fail based on test cases
 - 🎉 Confetti on Success + Notifications on Fail
-- 📚 51 problems (Easy / Medium / Hard) in JavaScript, Python and Java; the interviewer can switch problems mid-session
+- 📚 51 problems (Easy / Medium / Hard) in JavaScript, Python, Java and C++; the interviewer can switch problems mid-session
 - 🧩 Practice Problems Page (solo coding mode)
 - 🔒 Seat limit per room (set when the room is created)
 - 🧠 Background Jobs with Inngest (async tasks)
@@ -45,6 +47,9 @@ INNGEST_SIGNING_KEY=your_inngest_signing_key
 
 STREAM_API_KEY=your_stream_api_key
 STREAM_API_SECRET=your_stream_api_secret
+
+# optional: enables Claude's review in the AI/plagiarism check
+ANTHROPIC_API_KEY=your_anthropic_api_key
 
 CLERK_PUBLISHABLE_KEY=your_clerk_publishable_key
 CLERK_SECRET_KEY=your_clerk_secret_key

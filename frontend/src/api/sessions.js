@@ -40,6 +40,14 @@ export const sessionApi = {
     const response = await axiosInstance.patch(`/sessions/${id}/flags/${flagId}`, { durationMs });
     return response.data;
   },
+  heartbeat: async (id) => {
+    const response = await axiosInstance.post(`/sessions/${id}/heartbeat`);
+    return response.data;
+  },
+  analyze: async ({ id, code, language, stats }) => {
+    const response = await axiosInstance.post(`/sessions/${id}/analyze`, { code, language, stats });
+    return response.data;
+  },
   getStreamToken: async () => {
     const response = await axiosInstance.get(`/chat/token`);
     return response.data;

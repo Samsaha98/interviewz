@@ -1,6 +1,6 @@
 import mongoose from "mongoose";
 
-export const FLAG_KINDS = ["tab_switch", "window_switch", "screen_share_stopped", "paste"];
+export const FLAG_KINDS = ["tab_switch", "window_switch", "screen_share_stopped", "paste", "fullscreen_exit"];
 export const MAX_FLAGS = 500;
 
 // Something the candidate did during the interview that the interviewer should know about.
@@ -58,6 +58,11 @@ const sessionSchema = new mongoose.Schema(
     flags: {
       type: [flagSchema],
       default: [],
+    },
+    // last time the interviewer's page checked in; sessions whose interviewer is gone get closed
+    hostLastSeen: {
+      type: Date,
+      default: Date.now,
     },
     status: {
       type: String,

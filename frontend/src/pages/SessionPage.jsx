@@ -9,6 +9,7 @@ import {
   LinkIcon,
   Loader2Icon,
   LogOutIcon,
+  Maximize2Icon,
   MonitorIcon,
   MonitorSmartphoneIcon,
   PhoneOffIcon,
@@ -21,7 +22,14 @@ import useStreamClient from "../hooks/useStreamClient";
 import useIsMobile from "../hooks/useIsMobile";
 import useCodeSync from "../hooks/useCodeSync";
 import useMandatoryScreenShare from "../hooks/useMandatoryScreenShare";
-import { useCandidateProctor, useInterviewerAlerts } from "../hooks/useProctoring";
+import {
+  WARNING_TEXT,
+  formatDuration,
+  useCandidateProctor,
+  useFullscreen,
+  useInterviewerAlerts,
+} from "../hooks/useProctoring";
+import { sessionApi } from "../api/sessions";
 import { LANGUAGE_CONFIG, PROBLEMS } from "../data/problems";
 import { executeCode } from "../lib/piston";
 import { formatDifficulty, getDifficultyPillClass } from "../lib/utils";
@@ -32,6 +40,7 @@ import MobileTabs from "../components/MobileTabs";
 import VideoCallUI from "../components/VideoCallUI";
 import { ProblemDetails } from "../components/ProblemDescription";
 import ChangeProblemModal from "../components/ChangeProblemModal";
+import IntegrityPanel from "../components/IntegrityPanel";
 
 const EVT_ROOM = "interviewz_room"; // interviewer -> everyone: settings changed / session ended
 const PASTE_FLAG_MIN_CHARS = 40;
@@ -212,7 +221,7 @@ function SessionPage() {
 
   const pickerOpen = useRef(false);
   const proctorOn = isCandidate && isActive;
-  const { flagCount, report } = useCandidateProctor({
+  const { flagCount, report, warning, dismissWarning, sendStats } = useCandidateProctor({
     enabled: proctorOn,
     channel,
     sessionId: id,
@@ -224,13 +233,30 @@ function SessionPage() {
     pausedRef: pickerOpen,
     onStopped: useCallback(() => report("screen_share_stopped"), [report]),
   });
-  const { awayByUser } = useInterviewerAlerts({ channel, enabled: isHost, onActivity: refetch });
+  const fullscreen = useFullscreen({
+    enabled: proctorOn,
+    onExit: useCallback(() => report("fullscreen_exit"), [report]),
+  });
+  const { awayByUser, statsByUser } = useInterviewerAlerts({ channel, enabled: isHost, onActivity: refetch });
 
-  const handlePaste = (text) => {
-    if (proctorOn && text.length >= PASTE_FLAG_MIN_CHARS) {
-      report("paste", `pasted ${text.length} characters into the editor`);
+  // pastes from outside the editor are flagged; moving your own code around isn't
+  const handlePaste = (text, { external }) => {
+    if (proctorOn && external && text.length >= PASTE_FLAG_MIN_CHARS) {
+      report("paste", `pasted ${text.length} characters from outside the editor`);
     }
   };
+  const handleTelemetry = (stats) => {
+    if (proctorOn) sendStats(stats);
+  };
+
+  // the interviewer's page checks in so a session whose interviewer left gets closed
+  useEffect(() => {
+    if (!isHost || !isActive) return;
+    const beat = () => sessionApi.heartbeat(id).catch(() => {});
+    beat();
+    const timer = setInterval(beat, 30000);
+    return () => clearInterval(timer);
+  }, [isHost, isActive, id]);
 
   /* ---------- actions ---------- */
 
@@ -494,6 +520,8 @@ function SessionPage() {
       onCodeChange={handleCodeChange}
       onRunCode={handleRunCode}
       onPaste={handlePaste}
+      onTelemetry={handleTelemetry}
+      telemetryKey={problemData?.id}
       readOnly={!!viewingPeer}
       toolbarSlot={viewPicker}
       statusSlot={statusBar}
@@ -534,6 +562,27 @@ function SessionPage() {
               awayByUser={awayByUser}
               flags={session?.flags}
               sharingMyScreen={screen.sharing}
+              onEndSession={handleEndSession}
+              integrity={
+                isHost ? (
+                  <IntegrityPanel
+                    candidates={otherCandidates}
+                    statsByUser={statsByUser}
+                    awayByUser={awayByUser}
+                    flags={session?.flags}
+                    sessionId={id}
+                    codeSync={codeSync}
+                    getCode={(clerkId) =>
+                      codeSync
+                        ? { code, language: selectedLanguage }
+                        : peers[clerkId]
+                          ? { code: peers[clerkId].code, language: peers[clerkId].language || "javascript" }
+                          : null
+                    }
+                    starterFor={(lang) => problemData?.starterCode?.[lang] || ""}
+                  />
+                ) : null
+              }
             />
           </StreamCall>
         </StreamVideo>
@@ -542,11 +591,28 @@ function SessionPage() {
   );
 
   // Candidates can't see the problem or the editor until they share their entire screen
+  const needsFullscreen = screen.sharing && fullscreen.supported && !fullscreen.isFullscreen;
   const screenGate =
-    proctorOn && !screen.sharing ? (
+    proctorOn && (!screen.sharing || needsFullscreen) ? (
       <div className="absolute inset-0 z-30 flex items-center justify-center bg-base-200/95 p-6 backdrop-blur-sm">
         <div className="max-w-sm text-center">
-          {!screen.supported ? (
+          {needsFullscreen ? (
+            <>
+              <div className="mx-auto mb-4 flex size-12 items-center justify-center rounded-full bg-primary/15">
+                <Maximize2Icon className="size-5 text-primary" />
+              </div>
+              <p className="font-medium">Continue in full screen</p>
+              <p className="mt-1 text-sm muted">
+                The interview runs in full screen. Leaving full screen, switching tabs or switching windows is reported
+                to the interviewer.
+              </p>
+              <button className="btn btn-primary btn-sm mt-5 font-medium" onClick={fullscreen.enter}>
+                <Maximize2Icon className="size-4" />
+                Enter full screen
+              </button>
+              <p className="mt-4 text-xs muted">Step 2 of 2 · your screen is being shared</p>
+            </>
+          ) : !screen.supported ? (
             <>
               <div className="mx-auto mb-4 flex size-12 items-center justify-center rounded-full bg-warning/15">
                 <MonitorSmartphoneIcon className="size-5 text-warning" />
@@ -575,9 +641,32 @@ function SessionPage() {
                 {!call ? "Connecting…" : screen.starting ? "Waiting for you…" : "Share entire screen"}
               </button>
               {screen.error && <p className="mt-3 text-sm text-error">{screen.error}</p>}
-              <p className="mt-4 text-xs muted">In the browser's picker, choose "Entire screen".</p>
+              <p className="mt-4 text-xs muted">Step 1 of 2 · in the browser's picker, choose "Entire screen".</p>
             </>
           )}
+        </div>
+      </div>
+    ) : null;
+
+  // shown to the candidate when they come back from a tab/window switch etc.
+  const warningModal =
+    proctorOn && warning ? (
+      <div className="modal modal-open modal-bottom sm:modal-middle" role="alertdialog" aria-modal="true">
+        <div className="modal-box max-w-sm border border-error/40 bg-base-100 text-center">
+          <div className="mx-auto mb-3 flex size-12 items-center justify-center rounded-full bg-error/15">
+            <AlertTriangleIcon className="size-6 text-error" />
+          </div>
+          <h3 className="font-semibold">Warning: {WARNING_TEXT[warning.kind] || "Unusual activity detected."}</h3>
+          <p className="mt-2 text-sm muted">
+            {warning.durationMs ? `You were away for ${formatDuration(warning.durationMs)}. ` : ""}
+            This has been reported to the interviewer. Stay on this tab, in full screen, until the interview ends.
+          </p>
+          <p className="mt-3 text-sm font-medium text-error">
+            {flagCount} {flagCount === 1 ? "warning" : "warnings"} so far
+          </p>
+          <button className="btn btn-error btn-sm mt-5 w-full font-medium" onClick={dismissWarning}>
+            I understand
+          </button>
         </div>
       </div>
     ) : null;
@@ -618,6 +707,7 @@ function SessionPage() {
           {screenGate}
         </div>
         {changeProblemModal}
+        {warningModal}
       </div>
     );
   }
@@ -658,6 +748,7 @@ function SessionPage() {
         {screenGate}
       </div>
       {changeProblemModal}
+      {warningModal}
     </div>
   );
 }

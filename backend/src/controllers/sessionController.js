@@ -1,7 +1,9 @@
 import { chatClient, streamClient } from "../lib/stream.js";
 import Session, { FLAG_KINDS, MAX_FLAGS } from "../models/Session.js";
+import { analyzeCode } from "../lib/integrity.js";
 
 const USER_FIELDS = "name profileImage email clerkId";
+const HOST_TIMEOUT_MS = 5 * 60 * 1000; // interviewer's page gone this long = session over
 const MAX_CANDIDATES = 10;
 
 const sameId = (a, b) => Boolean(a && b) && a.toString() === b.toString();
@@ -53,6 +55,34 @@ function serialize(session, viewerId) {
     out.myFlagCount = flags.filter((f) => sameId(idOf(f.user), viewerId)).length;
   }
   return out;
+}
+
+async function cleanupStream(callId) {
+  try {
+    await streamClient.video.call("default", callId).delete({ hard: true });
+  } catch (error) {
+    console.error("Video call cleanup failed:", error);
+  }
+  try {
+    await chatClient.channel("messaging", callId).delete();
+  } catch (error) {
+    console.error("Chat channel cleanup failed:", error);
+  }
+}
+
+/*
+ * Close sessions whose interviewer left without pressing "End" (closed the tab, lost
+ * connection). Their page sends a heartbeat every 30s while it's open.
+ */
+async function expireStaleSessions() {
+  const cutoff = new Date(Date.now() - HOST_TIMEOUT_MS);
+  const stale = await Session.find({
+    status: "active",
+    $or: [{ hostLastSeen: { $lt: cutoff } }, { hostLastSeen: null, createdAt: { $lt: cutoff } }],
+  }).select("_id callId");
+  if (!stale.length) return;
+  await Session.updateMany({ _id: { $in: stale.map((s) => s._id) }, status: "active" }, { status: "completed" });
+  stale.forEach((s) => cleanupStream(s.callId)); // best effort, in the background
 }
 
 function streamConfigured() {
@@ -138,6 +168,7 @@ export async function createSession(req, res) {
 
 export async function getActiveSessions(req, res) {
   try {
+    await expireStaleSessions();
     const sessions = await populateSession(
       Session.find({ status: "active" }).select("-flags").sort({ createdAt: -1 }).limit(20)
     );
@@ -169,6 +200,7 @@ export async function getMyRecentSessions(req, res) {
 export async function getSessionById(req, res) {
   try {
     const { id } = req.params;
+    await expireStaleSessions();
     const session = await populateSession(Session.findById(id)).populate("flags.user", USER_FIELDS);
 
     if (!session) return res.status(404).json({ message: "Session not found" });
@@ -348,16 +380,7 @@ export async function endSession(req, res) {
 
     // Cleaning up Stream resources is best-effort: a failure there must not
     // leave the session stuck as "active" forever.
-    try {
-      await streamClient.video.call("default", session.callId).delete({ hard: true });
-    } catch (cleanupError) {
-      console.error("Video call cleanup failed:", cleanupError);
-    }
-    try {
-      await chatClient.channel("messaging", session.callId).delete();
-    } catch (cleanupError) {
-      console.error("Chat channel cleanup failed:", cleanupError);
-    }
+    await cleanupStream(session.callId);
 
     session.status = "completed";
     await session.save();
@@ -366,5 +389,53 @@ export async function endSession(req, res) {
   } catch (error) {
     console.error("Error in endSession controller:", error);
     return res.status(500).json({ message: "Unable to end session. Please try again." });
+  }
+}
+
+// The interviewer's page checks in every 30s while it's open
+export async function heartbeat(req, res) {
+  try {
+    const result = await Session.updateOne(
+      { _id: req.params.id, host: req.user._id, status: "active" },
+      { $set: { hostLastSeen: new Date() } }
+    );
+    if (!result.matchedCount) return res.status(404).json({ message: "No active session to keep alive" });
+    return res.status(200).json({ ok: true });
+  } catch (error) {
+    console.error("Error in heartbeat controller:", error);
+    return res.status(500).json({ message: "Heartbeat failed" });
+  }
+}
+
+// Interviewer asks for a plagiarism / AI-authorship check of a candidate's code
+export async function analyzeSubmission(req, res) {
+  try {
+    const { id } = req.params;
+    const { code, language, stats } = req.body;
+    if (typeof code !== "string" || !code.trim()) return res.status(400).json({ message: "No code to check" });
+    if (code.length > 20000) return res.status(400).json({ message: "Code is too long to check" });
+
+    const session = await Session.findById(id).select("host problem status");
+    if (!session) return res.status(404).json({ message: "Session not found" });
+    if (!isHostOf(session, req.user._id)) {
+      return res.status(403).json({ message: "Only the interviewer can run integrity checks" });
+    }
+
+    const safeStats = {};
+    for (const key of ["typedChars", "pastedChars", "externalPastes", "largestPaste", "bulkInserts", "activeMs"]) {
+      const n = Number(stats?.[key]);
+      if (Number.isFinite(n) && n >= 0) safeStats[key] = n;
+    }
+
+    const result = await analyzeCode({
+      code,
+      language: typeof language === "string" ? language.slice(0, 20) : "",
+      problem: session.problem,
+      stats: safeStats,
+    });
+    return res.status(200).json(result);
+  } catch (error) {
+    console.error("Error in analyzeSubmission controller:", error);
+    return res.status(500).json({ message: "Integrity check failed" });
   }
 }

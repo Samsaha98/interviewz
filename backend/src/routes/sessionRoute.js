@@ -3,12 +3,14 @@ import mongoose from "mongoose";
 import { protectRoute } from "../middleware/protectRoute.js";
 import {
   addFlag,
+  analyzeSubmission,
   closeFlag,
   createSession,
   endSession,
   getActiveSessions,
   getMyRecentSessions,
   getSessionById,
+  heartbeat,
   joinSession,
   updateSessionSettings,
 } from "../controllers/sessionController.js";
@@ -34,5 +36,7 @@ router.post("/:id/end", protectRoute, validIds, endSession);
 router.patch("/:id/settings", protectRoute, validIds, updateSessionSettings);
 router.post("/:id/flags", protectRoute, validIds, addFlag);
 router.patch("/:id/flags/:flagId", protectRoute, validIds, closeFlag);
+router.post("/:id/heartbeat", protectRoute, validIds, heartbeat);
+router.post("/:id/analyze", protectRoute, validIds, analyzeSubmission);
 
 export default router;

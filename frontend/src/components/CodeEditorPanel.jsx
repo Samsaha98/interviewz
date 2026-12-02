@@ -45,7 +45,9 @@ function CodeEditorPanel({
   statusSlot = null,
   toolbarSlot = null,
   readOnly = false,
-  onPaste,
+  onPaste, // (text, { external }) => void
+  onTelemetry, // (stats) => void — how the code got into the editor
+  telemetryKey, // reset the stats when this changes (e.g. a new problem)
 }) {
   const isMobile = useIsMobile();
   const editorRef = useRef(null);
@@ -54,6 +56,85 @@ function CodeEditorPanel({
   latestCode.current = code;
   const onPasteRef = useRef(onPaste);
   onPasteRef.current = onPaste;
+  const onTelemetryRef = useRef(onTelemetry);
+  onTelemetryRef.current = onTelemetry;
+
+  /* ---------- editing telemetry ---------- */
+  const emptyStats = () => ({
+    typedChars: 0,
+    pastedChars: 0,
+    externalPastes: 0,
+    internalPastes: 0,
+    largestPaste: 0,
+    bulkInserts: 0,
+    activeMs: 0,
+  });
+  const stats = useRef(emptyStats());
+  const lastEditAt = useRef(0);
+  const lastCopied = useRef("");
+  const pendingBig = useRef([]); // multi-char inserts waiting to be matched with a paste event
+
+  useEffect(() => {
+    stats.current = emptyStats();
+    lastEditAt.current = 0;
+  }, [telemetryKey]);
+
+  const emitStats = () => onTelemetryRef.current?.({ ...stats.current });
+
+  const trackEditor = (editor) => {
+    // copies/cuts inside the editor: pasting those back is just moving your own code
+    const dom = editor.getDomNode();
+    const remember = () => {
+      const sel = editor.getSelection();
+      if (sel && !sel.isEmpty()) lastCopied.current = editor.getModel().getValueInRange(sel);
+    };
+    dom?.addEventListener("copy", remember, true);
+    dom?.addEventListener("cut", remember, true);
+
+    editor.onDidChangeModelContent((e) => {
+      if (applyingExternal.current || e.isFlush) return;
+      const now = Date.now();
+      if (lastEditAt.current) stats.current.activeMs += Math.min(now - lastEditAt.current, 30000);
+      lastEditAt.current = now;
+
+      for (const change of e.changes) {
+        const len = change.text.length;
+        if (!len) continue;
+        if (len <= 2) stats.current.typedChars += len;
+        else pendingBig.current.push({ text: change.text, at: now });
+      }
+      // anything big that no paste event claims shortly after was inserted some other way
+      setTimeout(() => {
+        const left = pendingBig.current.filter((c) => c.at <= now);
+        pendingBig.current = pendingBig.current.filter((c) => c.at > now);
+        for (const c of left) {
+          if (c.text.length > 30) stats.current.bulkInserts += 1;
+          else stats.current.typedChars += c.text.trim().length; // auto-indent, snippets
+        }
+        emitStats();
+      }, 60);
+    });
+
+    editor.onDidPaste((e) => {
+      const text = editor.getModel()?.getValueInRange(e.range) || "";
+      // this insert is a paste, not a mystery bulk insert
+      const i = pendingBig.current.findIndex((c) => c.text === text || text.includes(c.text) || c.text.includes(text));
+      if (i >= 0) pendingBig.current.splice(i, 1);
+
+      const internal = text && text === lastCopied.current;
+      if (internal) {
+        stats.current.internalPastes += 1;
+      } else if (text.length > 2) {
+        stats.current.pastedChars += text.length;
+        stats.current.externalPastes += 1;
+        stats.current.largestPaste = Math.max(stats.current.largestPaste, text.length);
+      } else {
+        stats.current.typedChars += text.length;
+      }
+      onPasteRef.current?.(text, { external: !internal });
+      emitStats();
+    });
+  };
 
   // The editor is uncontrolled; external changes to `code` are pushed in as edits
   useEffect(() => {
@@ -114,10 +195,7 @@ function CodeEditorPanel({
             editorRef.current = editor;
             // the code may have changed while Monaco was loading
             if (editor.getValue() !== latestCode.current) editor.setValue(latestCode.current ?? "");
-            editor.onDidPaste((e) => {
-              const text = editor.getModel()?.getValueInRange(e.range) || "";
-              onPasteRef.current?.(text);
-            });
+            trackEditor(editor);
           }}
           onChange={(value) => {
             if (!applyingExternal.current) onCodeChange(value ?? "");

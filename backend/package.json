@@ -12,6 +12,7 @@
   "license": "ISC",
   "description": "",
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.16.0",
     "@clerk/express": "^2.1.99",
     "@stream-io/node-sdk": "^0.9.7",
     "cors": "^2.8.6",

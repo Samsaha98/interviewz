@@ -10,8 +10,9 @@ import {
   useCallStateHooks,
 } from "@stream-io/video-react-sdk";
 import {
-  FlagIcon,
   Loader2Icon,
+  PhoneOffIcon,
+  ShieldAlertIcon,
   Maximize2Icon,
   MessageSquareIcon,
   Minimize2Icon,
@@ -23,7 +24,6 @@ import {
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { Channel, Chat, MessageInput, MessageList, Thread, Window } from "stream-chat-react";
-import { FLAG_TEXT } from "../hooks/useProctoring";
 
 import "@stream-io/video-react-sdk/dist/css/styles.css";
 import "stream-chat-react/dist/css/v2/index.css";
@@ -221,40 +221,6 @@ function CandidateStage({ participants, me, hostId, sharingMyScreen }) {
   );
 }
 
-/* ---------- activity log (interviewer) ---------- */
-
-function ActivityLog({ flags }) {
-  if (!flags?.length) {
-    return (
-      <div className="p-6 text-center">
-        <p className="text-sm font-medium">Nothing flagged</p>
-        <p className="mt-1 text-xs muted">Tab switches, leaving the window, stopped screen shares and big pastes show up here.</p>
-      </div>
-    );
-  }
-  const sorted = [...flags].sort((a, b) => new Date(b.at) - new Date(a.at));
-  return (
-    <ul className="divide-y divide-base-300">
-      {sorted.map((f) => (
-        <li key={f._id} className="px-3 py-2.5 text-sm">
-          <div className="flex items-start justify-between gap-2">
-            <span>
-              <span className="font-medium">{f.user?.name || f.name || "Candidate"}</span>{" "}
-              <span className="text-base-content/80">{f.kind === "paste" ? f.detail : FLAG_TEXT[f.kind] || f.kind}</span>
-            </span>
-            <span className="shrink-0 text-xs tabular-nums muted">
-              {new Date(f.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
-            </span>
-          </div>
-          {f.durationMs != null && (
-            <p className="mt-0.5 text-xs muted">Away for {Math.max(1, Math.round(f.durationMs / 1000))}s</p>
-          )}
-        </li>
-      ))}
-    </ul>
-  );
-}
-
 /* ---------- main ---------- */
 
 function SidePanel({ title, onClose, children, scroll = true }) {
@@ -271,14 +237,24 @@ function SidePanel({ title, onClose, children, scroll = true }) {
   );
 }
 
-function VideoCallUI({ chatClient, channel, isHost, hostId, awayByUser = {}, flags = [], sharingMyScreen }) {
+function VideoCallUI({
+  chatClient,
+  channel,
+  isHost,
+  hostId,
+  awayByUser = {},
+  flags = [],
+  sharingMyScreen,
+  integrity = null, // interviewer's integrity panel
+  onEndSession, // interviewer leaving = interview over
+}) {
   const navigate = useNavigate();
   const { useCallCallingState, useParticipants, useLocalParticipant, useRemoteParticipants } = useCallStateHooks();
   const callingState = useCallCallingState();
   const participants = useParticipants();
   const remoteParticipants = useRemoteParticipants();
   const me = useLocalParticipant();
-  const [panel, setPanel] = useState(null); // "chat" | "activity" | null
+  const [panel, setPanel] = useState(null); // "chat" | "integrity" | null
 
   if (callingState === CallingState.JOINING) {
     return (
@@ -317,12 +293,12 @@ function VideoCallUI({ chatClient, channel, isHost, hostId, awayByUser = {}, fla
           <div className="flex shrink-0 items-center gap-1.5">
             {isHost && (
               <button
-                onClick={() => toggle("activity")}
-                className={`btn btn-xs gap-1.5 sm:btn-sm ${panel === "activity" ? "btn-primary" : "btn-ghost"}`}
-                aria-pressed={panel === "activity"}
+                onClick={() => toggle("integrity")}
+                className={`btn btn-xs gap-1.5 sm:btn-sm ${panel === "integrity" ? "btn-primary" : "btn-ghost"}`}
+                aria-pressed={panel === "integrity"}
               >
-                <FlagIcon className="size-3.5" />
-                Activity
+                <ShieldAlertIcon className="size-3.5" />
+                Integrity
                 {flags.length > 0 && <span className="badge badge-error badge-xs">{flags.length}</span>}
               </button>
             )}
@@ -357,13 +333,24 @@ function VideoCallUI({ chatClient, channel, isHost, hostId, awayByUser = {}, fla
               <MonitorIcon className="size-3.5" /> Screen sharing is required
             </span>
           )}
-          <CancelCallButton onLeave={() => navigate("/dashboard")} />
+          {isHost ? (
+            <button
+              className="btn btn-sm btn-error gap-1.5 font-medium"
+              onClick={onEndSession}
+              title="Ends the interview for everyone"
+            >
+              <PhoneOffIcon className="size-4" />
+              End interview
+            </button>
+          ) : (
+            <CancelCallButton onLeave={() => navigate("/dashboard")} />
+          )}
         </div>
       </div>
 
-      {panel === "activity" && isHost && (
-        <SidePanel title="Activity" onClose={() => setPanel(null)}>
-          <ActivityLog flags={flags} />
+      {panel === "integrity" && isHost && (
+        <SidePanel title="Integrity" onClose={() => setPanel(null)}>
+          {integrity}
         </SidePanel>
       )}
 

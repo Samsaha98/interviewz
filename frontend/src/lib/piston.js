@@ -7,6 +7,7 @@ const LANGUAGE_IDS = {
   javascript: 93, // Node.js 18.15.0
   python: 71, // Python 3.8.1
   java: 91, // JDK 17.0.6
+  cpp: 54, // C++ (GCC 9.2.0)
 };
 
 // Judge0 compiles Java as Main.java and runs the `Main` class,
@@ -15,6 +16,19 @@ function prepareSource(language, code) {
   if (language !== "java") return code;
   return code.replace(/\bpublic\s+class\s+Solution\b/g, "class Solution").replace(/\bSolution\b/g, "Main");
 }
+
+// Judge0 needs base64 for anything that isn't plain UTF-8 (GCC error messages use ‘’ quotes)
+const toBase64 = (text) => {
+  const bytes = new TextEncoder().encode(text);
+  let bin = "";
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin);
+};
+const fromBase64 = (b64) => {
+  if (!b64) return "";
+  const bin = atob(b64);
+  return new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)));
+};
 
 /**
  * @param {string} language - programming language
@@ -27,11 +41,11 @@ export async function executeCode(language, code) {
 
   try {
     const response = await fetch(
-      `${JUDGE0_API}/submissions?base64_encoded=false&wait=true`,
+      `${JUDGE0_API}/submissions?base64_encoded=true&wait=true`,
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ language_id: languageId, source_code: prepareSource(language, code) }),
+        body: JSON.stringify({ language_id: languageId, source_code: toBase64(prepareSource(language, code)) }),
       }
     );
 
@@ -46,15 +60,19 @@ export async function executeCode(language, code) {
     }
 
     const data = await response.json();
-    const stdout = data.stdout || "";
-    const errorText = data.compile_output || data.stderr || "";
+    const stdout = fromBase64(data.stdout);
+    const stderr = fromBase64(data.stderr);
+    const compileOutput = fromBase64(data.compile_output);
 
-    // status 3 = Accepted; anything else is a compile error, runtime error or timeout
-    if (data.status?.id !== 3 || errorText) {
+    // status 3 = Accepted; anything else is a compile error, runtime error or timeout.
+    // Compiler warnings on a successful run (common in C++) are not errors.
+    const accepted = data.status?.id === 3;
+    const errorText = accepted ? stderr : compileOutput || stderr;
+    if (!accepted || errorText) {
       return {
         success: false,
         output: stdout,
-        error: errorText || data.message || data.status?.description || "Execution failed",
+        error: errorText || fromBase64(data.message) || data.status?.description || "Execution failed",
       };
     }
 
