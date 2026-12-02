@@ -23,7 +23,9 @@ function ActiveSessions({ sessions, isLoading, isError, isUserInSession }) {
           <ul className="divide-y divide-base-300">
             {sessions.map((session) => {
               const mine = isUserInSession(session);
-              const full = session.participant && !mine;
+              const joined = session.participants?.length || 0;
+              const max = session.maxParticipants || 1;
+              const full = joined >= max && !mine;
 
               return (
                 <li
@@ -38,10 +40,10 @@ function ActiveSessions({ sessions, isLoading, isError, isUserInSession }) {
                       </span>
                     </div>
                     <div className="mt-1 flex items-center gap-3 text-xs muted">
-                      <span>Host: {session.host?.name || "Unknown"}</span>
-                      <span className="flex items-center gap-1">
+                      <span>Interviewer: {session.host?.name || "Unknown"}</span>
+                      <span className="flex items-center gap-1" title="Candidates joined / seats">
                         <UsersIcon className="size-3.5" />
-                        {session.participant ? "2/2" : "1/2"}
+                        {joined}/{max} {max === 1 ? "candidate" : "candidates"}
                       </span>
                     </div>
                   </div>

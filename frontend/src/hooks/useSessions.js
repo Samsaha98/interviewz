@@ -47,7 +47,7 @@ export const useJoinSession = () => {
   const result = useMutation({
     mutationKey: ["joinSession"],
     mutationFn: sessionApi.joinSession,
-    onSuccess: () => toast.success("Joined session successfully!"),
+    onSuccess: () => toast.success("You joined as a candidate"),
     onError: (error) => toast.error(error.response?.data?.message || "Failed to join session"),
   });
 
@@ -60,6 +60,16 @@ export const useEndSession = () => {
     mutationFn: sessionApi.endSession,
     onSuccess: () => toast.success("Session ended successfully!"),
     onError: (error) => toast.error(error.response?.data?.message || "Failed to end session"),
+  });
+
+  return result;
+};
+
+export const useUpdateSessionSettings = () => {
+  const result = useMutation({
+    mutationKey: ["updateSessionSettings"],
+    mutationFn: sessionApi.updateSettings,
+    onError: (error) => toast.error(error.response?.data?.message || "Couldn't update the setting"),
   });
 
   return result;

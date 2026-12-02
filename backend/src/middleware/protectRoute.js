@@ -16,7 +16,7 @@ async function createUserFromClerk(clerkId) {
   const user = await User.findOneAndUpdate(
     { clerkId },
     { $setOnInsert: { clerkId, email: email || `${clerkId}@no-email.local`, name, profileImage: clerkUser.imageUrl || "" } },
-    { upsert: true, new: true }
+    { upsert: true, returnDocument: "after" }
   );
 
   try {

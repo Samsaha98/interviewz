@@ -3,6 +3,8 @@ import { useEffect } from "react";
 import { PROBLEMS } from "../data/problems";
 import { getDifficultyPillClass } from "../lib/utils";
 
+const CANDIDATE_OPTIONS = [1, 2, 3, 4, 6, 8, 10];
+
 function CreateSessionModal({ isOpen, onClose, roomConfig, setRoomConfig, onCreateRoom, isCreating }) {
   const problems = Object.values(PROBLEMS);
 
@@ -27,14 +29,14 @@ function CreateSessionModal({ isOpen, onClose, roomConfig, setRoomConfig, onCrea
 
         <div className="px-5 py-4">
           <p className="mb-3 text-sm muted">Choose the problem for this interview.</p>
-          <div className="max-h-[50vh] space-y-1.5 overflow-y-auto">
+          <div className="max-h-[34vh] space-y-1.5 overflow-y-auto">
             {problems.map((p) => {
               const selected = roomConfig.problem === p.title;
               return (
                 <button
                   key={p.id}
                   type="button"
-                  onClick={() => setRoomConfig({ problem: p.title, difficulty: p.difficulty })}
+                  onClick={() => setRoomConfig((c) => ({ ...c, problem: p.title, difficulty: p.difficulty }))}
                   className={`flex w-full items-center justify-between gap-3 rounded-md border px-3 py-2.5 text-left transition-colors ${
                     selected
                       ? "border-primary bg-primary/10"
@@ -50,7 +52,50 @@ function CreateSessionModal({ isOpen, onClose, roomConfig, setRoomConfig, onCrea
               );
             })}
           </div>
-          <p className="mt-3 text-xs muted">Rooms are 1-on-1: you and one candidate.</p>
+        </div>
+
+        <div className="space-y-4 border-t border-base-300 px-5 py-4">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+            <div>
+              <p className="text-sm font-medium">Candidates</p>
+              <p className="text-xs muted">How many people you'll interview in this room</p>
+            </div>
+            <div className="join">
+              {CANDIDATE_OPTIONS.map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  className={`btn join-item btn-sm min-w-9 ${
+                    roomConfig.maxParticipants === n ? "btn-primary" : "btn-ghost border-base-300"
+                  }`}
+                  onClick={() => setRoomConfig((c) => ({ ...c, maxParticipants: n }))}
+                  aria-pressed={roomConfig.maxParticipants === n}
+                >
+                  {n}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <label className="flex cursor-pointer items-center justify-between gap-4">
+            <span>
+              <span className="block text-sm font-medium">Code sync</span>
+              <span className="block text-xs muted">
+                On: everyone shares one editor. Off: each candidate codes privately and only you can see it.
+              </span>
+            </span>
+            <input
+              type="checkbox"
+              className="toggle toggle-primary toggle-sm"
+              checked={roomConfig.codeSync}
+              onChange={(e) => setRoomConfig((c) => ({ ...c, codeSync: e.target.checked }))}
+            />
+          </label>
+
+          <p className="text-xs muted">
+            You join as the interviewer. Candidates must share their screen, and you'll be alerted if they switch
+            tabs or windows.
+          </p>
         </div>
 
         <div className="flex justify-end gap-2 border-t border-base-300 px-5 py-3">

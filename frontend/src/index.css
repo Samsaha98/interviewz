@@ -123,3 +123,21 @@
   justify-content: center;
   gap: 0.5rem;
 }
+
+/* Video tiles in our own call layout: fill the box instead of Stream's fixed 4:3 */
+.iz-tile .str-video__participant-view {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  aspect-ratio: auto;
+  border-radius: 0;
+}
+.iz-tile .str-video__video-placeholder {
+  aspect-ratio: auto;
+}
+/* Screens are shown whole (letterboxed), never cropped */
+.iz-screen .str-video__video {
+  object-fit: contain;
+  background: #000;
+}

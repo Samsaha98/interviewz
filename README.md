@@ -8,15 +8,18 @@
 
 - 🧑‍💻 VSCode-Powered Code Editor
 - 🔐 Authentication via Clerk
-- 🎥 1-on-1 Video Interview Rooms
+- 🎥 Video interview rooms: one interviewer (whoever creates the room) and 1–10 candidates
+- 🖥️ Mandatory full-screen sharing for candidates; the interviewer sees every candidate's screen
+- 🚩 Proctoring alerts: tab switches, leaving the window, stopped screen share and large pastes are flagged live and logged
+- ⇄ Code sync toggle: one shared editor, or private editors the interviewer can watch per candidate
 - 🧭 Dashboard with Live Stats
-- 🔊 Mic & Camera Toggle, Screen Sharing & Recording
+- 🔊 Mic & Camera Toggle
 - 💬 Real-time Chat Messaging
 - ⚙️ Secure Code Execution in Isolated Environment
 - 🎯 Auto Feedback — Success / Fail based on test cases
 - 🎉 Confetti on Success + Notifications on Fail
 - 🧩 Practice Problems Page (solo coding mode)
-- 🔒 Room Locking — allows only 2 participants
+- 🔒 Seat limit per room (set when the room is created)
 - 🧠 Background Jobs with Inngest (async tasks)
 - 🧰 REST API with Node.js & Express
 - ⚡ Data Fetching & Caching via TanStack Query

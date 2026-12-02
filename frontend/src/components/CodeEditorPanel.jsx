@@ -25,12 +25,14 @@ function applyMinimalEdit(editor, next) {
 
   const from = model.getPositionAt(start);
   const to = model.getPositionAt(endPrev);
-  editor.executeEdits("external", [
-    {
-      range: { startLineNumber: from.lineNumber, startColumn: from.column, endLineNumber: to.lineNumber, endColumn: to.column },
-      text: next.slice(start, endNext),
-    },
-  ]);
+  const edit = {
+    range: { startLineNumber: from.lineNumber, startColumn: from.column, endLineNumber: to.lineNumber, endColumn: to.column },
+    text: next.slice(start, endNext),
+  };
+  // executeEdits is ignored while the editor is read-only (interviewer watching a candidate),
+  // so edit the model directly in that case
+  if (editor.getRawOptions().readOnly) model.pushEditOperations([], [edit], () => null);
+  else editor.executeEdits("external", [edit]);
 }
 
 function CodeEditorPanel({
@@ -41,12 +43,17 @@ function CodeEditorPanel({
   onCodeChange,
   onRunCode,
   statusSlot = null,
+  toolbarSlot = null,
+  readOnly = false,
+  onPaste,
 }) {
   const isMobile = useIsMobile();
   const editorRef = useRef(null);
   const applyingExternal = useRef(false);
   const latestCode = useRef(code);
   latestCode.current = code;
+  const onPasteRef = useRef(onPaste);
+  onPasteRef.current = onPaste;
 
   // The editor is uncontrolled; external changes to `code` are pushed in as edits
   useEffect(() => {
@@ -63,7 +70,7 @@ function CodeEditorPanel({
   return (
     <div className="flex h-full flex-col bg-[#1e1e1e]">
       <div className="flex items-center justify-between gap-2 border-b border-base-300 bg-base-100 px-3 py-2">
-        <div className="flex items-center gap-2">
+        <div className="flex min-w-0 items-center gap-2">
           <img
             src={LANGUAGE_CONFIG[selectedLanguage].icon}
             alt=""
@@ -74,6 +81,7 @@ function CodeEditorPanel({
             value={selectedLanguage}
             onChange={onLanguageChange}
             aria-label="Language"
+            disabled={readOnly}
           >
             {Object.entries(LANGUAGE_CONFIG).map(([key, lang]) => (
               <option key={key} value={key}>
@@ -82,6 +90,8 @@ function CodeEditorPanel({
             ))}
           </select>
         </div>
+
+        {toolbarSlot}
 
         <button
           className="btn btn-primary btn-sm min-w-24 font-medium"
@@ -104,6 +114,10 @@ function CodeEditorPanel({
             editorRef.current = editor;
             // the code may have changed while Monaco was loading
             if (editor.getValue() !== latestCode.current) editor.setValue(latestCode.current ?? "");
+            editor.onDidPaste((e) => {
+              const text = editor.getModel()?.getValueInRange(e.range) || "";
+              onPasteRef.current?.(text);
+            });
           }}
           onChange={(value) => {
             if (!applyingExternal.current) onCodeChange(value ?? "");
@@ -123,6 +137,8 @@ function CodeEditorPanel({
             tabSize: 2,
             wordWrap: isMobile ? "on" : "off",
             renderLineHighlight: "line",
+            readOnly,
+            domReadOnly: readOnly,
           }}
         />
       </div>

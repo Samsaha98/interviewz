@@ -28,6 +28,18 @@ export const sessionApi = {
     const response = await axiosInstance.post(`/sessions/${id}/end`);
     return response.data;
   },
+  updateSettings: async ({ id, ...settings }) => {
+    const response = await axiosInstance.patch(`/sessions/${id}/settings`, settings);
+    return response.data;
+  },
+  addFlag: async ({ id, kind, detail }) => {
+    const response = await axiosInstance.post(`/sessions/${id}/flags`, { kind, detail });
+    return response.data;
+  },
+  closeFlag: async ({ id, flagId, durationMs }) => {
+    const response = await axiosInstance.patch(`/sessions/${id}/flags/${flagId}`, { durationMs });
+    return response.data;
+  },
   getStreamToken: async () => {
     const response = await axiosInstance.get(`/chat/token`);
     return response.data;
